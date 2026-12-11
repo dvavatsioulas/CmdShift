@@ -84,9 +84,9 @@ enum CapsLock {
 }
 
 enum InputSource {
-    static func selectNext(using method: Method) {
+    static func selectNext(using method: Method, keepCapsLock: Bool) {
         if method == .systemShortcut, AXIsProcessTrusted(), let hotkey = systemHotkey() {
-            press(hotkey)
+            press(hotkey, keepCapsLock: keepCapsLock)
         } else {
             selectNextDirectly()
         }
@@ -106,10 +106,11 @@ enum InputSource {
         return all == nil ? (49, [.maskControl, .maskAlternate]) : nil // untouched prefs: macOS default
     }
 
-    private static func press(_ hotkey: (key: CGKeyCode, flags: CGEventFlags)) {
+    private static func press(_ hotkey: (key: CGKeyCode, flags: CGEventFlags), keepCapsLock: Bool) {
         let source = CGEventSource(stateID: .hidSystemState)
         // Keep Caps Lock as it is, so switching never toggles it off.
-        let flags = hotkey.flags.union(CGEventSource.flagsState(.combinedSessionState).intersection(.maskAlphaShift))
+        let capsLock = keepCapsLock ? CGEventSource.flagsState(.combinedSessionState).intersection(.maskAlphaShift) : []
+        let flags = hotkey.flags.union(capsLock)
         for down in [true, false] {
             let event = CGEvent(keyboardEventSource: source, virtualKey: hotkey.key, keyDown: down)
             event?.flags = flags
@@ -137,13 +138,16 @@ enum InputSource {
 final class KeyWatcher {
     var trigger: Trigger
     var method: Method
+    var keepCapsLock: Bool
     private var tap: CFMachPort?
     private var armed = false
     private var dirty = false
     private var inputCountAtArm: [UInt32] = []
     private static let modifiers: CGEventFlags = [.maskShift, .maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn]
 
-    init(trigger: Trigger, method: Method) { self.trigger = trigger; self.method = method }
+    init(trigger: Trigger, method: Method, keepCapsLock: Bool) {
+        self.trigger = trigger; self.method = method; self.keepCapsLock = keepCapsLock
+    }
 
     /// Installs the listen-only tap; does nothing if it is running or Input Monitoring is missing.
     func start() {
@@ -193,8 +197,14 @@ final class KeyWatcher {
                 guard pressed.isEmpty else { return }
                 armed = false
                 if !dirty, Self.inputCount() == inputCountAtArm {
-                    let method = method
-                    DispatchQueue.main.async { CapsLock.preserve { InputSource.selectNext(using: method) } }
+                    let method = method, keep = keepCapsLock
+                    DispatchQueue.main.async {
+                        if keep {
+                            CapsLock.preserve { InputSource.selectNext(using: method, keepCapsLock: true) }
+                        } else {
+                            InputSource.selectNext(using: method, keepCapsLock: false)
+                        }
+                    }
                 }
             }
         default:
@@ -343,7 +353,8 @@ enum Updater {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let defaults = UserDefaults.standard
     private lazy var watcher = KeyWatcher(trigger: Trigger(rawValue: defaults.integer(forKey: "trigger")) ?? .command,
-                                          method: (defaults.object(forKey: "method") as? Int).flatMap(Method.init) ?? .direct)
+                                          method: (defaults.object(forKey: "method") as? Int).flatMap(Method.init) ?? .direct,
+                                          keepCapsLock: defaults.object(forKey: "keepCapsLock") as? Bool ?? true)
     private var statusItem: NSStatusItem?
     private var permissionTimer: Timer?
     private var shownReady: Bool?
@@ -472,6 +483,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(entry)
         }
         menu.addItem(.separator())
+        let caps = item("Keep Caps Lock On", #selector(toggleCapsLock))
+        caps.state = watcher.keepCapsLock ? .on : .off
+        caps.toolTip = "macOS turns Caps Lock off when you switch language. Keep this on to turn it straight back on."
+        menu.addItem(caps)
         let login = item("Open at Login", #selector(toggleLogin))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
@@ -500,6 +515,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         defaults.set(method.rawValue, forKey: "method")
         if method == .systemShortcut, !AXIsProcessTrusted() { requestAccessibility() }
         syncPermission()
+    }
+
+    @objc private func toggleCapsLock() {
+        watcher.keepCapsLock.toggle()
+        defaults.set(watcher.keepCapsLock, forKey: "keepCapsLock")
     }
 
     @objc private func toggleLogin() {

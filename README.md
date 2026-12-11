@@ -40,7 +40,7 @@ Pick the shortcut you like:
 - 🍏 **Up to date.** Built for the latest macOS, works on macOS 14 Sonoma and newer.
 - 🌍 **All your languages.** Cycles through every input source you have enabled (English, Greek, Ukrainian, Hebrew, Arabic, Chinese and more), not just the last two.
 - 🎯 **No accidental switches.** Only fires when you press and release the combo on its own. ⌘⇧T, ⌘⇧F and other shortcuts never change your language.
-- 🔠 **Keeps Caps Lock on.** macOS normally turns Caps Lock off when you switch language. CmdShift turns it back on within ~2 ms.
+- 🔠 **Keeps Caps Lock on.** macOS normally turns Caps Lock off when you switch language. CmdShift turns it back on within ~2 ms. Prefer the macOS behaviour? Untick **Keep Caps Lock On** in the menu.
 - 🚀 **Open at Login** with one click. You can also hide the menu bar icon.
 - 🔒 **Private.** No analytics, no accounts. It only watches modifier keys, and its only network request is the daily update check.
 
